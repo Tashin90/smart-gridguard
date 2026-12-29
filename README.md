@@ -117,6 +117,12 @@ docker run --rm -p 8000:8000 -v gridguard-model:/app/data \
 
 For a frontend deployment, run `npm run build` in `frontend/` and serve the generated `frontend/dist/` directory with any static web server. Set `VITE_API_URL` at build time to the publicly reachable API URL and set the API's `CORS_ORIGINS` to the frontend origin. The API binds to port 8000 in its container.
 
+### Deploy the frontend to Vercel
+
+Import this repository into Vercel and set the project **Root Directory** to `frontend`. The included `frontend/vercel.json` configures the Vite build, static output, SPA route fallback, and baseline browser security headers. Vercel builds with `npm run build` and serves `dist/`.
+
+Without `VITE_API_URL`, the production site deliberately runs in labeled synthetic demo mode. To connect it to a separately hosted API, add `VITE_API_URL` as a Vercel project environment variable (for example, `https://api.example.com`) and redeploy; configure that API's `CORS_ORIGINS` for the deployed Vercel domain. A public frontend deployment does not host the FastAPI backend, and this demo is not approved for live-grid operation.
+
 ## Model, explainability, and limitations
 
 The API creates 6,000 synthetic labeled samples per model training, evaluates on a stratified 20% holdout, and reports accuracy and ROC AUC from that split. If `backend/data/gridguard_model.joblib` exists, the API loads that persisted model and its metrics instead of retraining. These metrics describe only the generated dataset and **are not evidence of field performance**.

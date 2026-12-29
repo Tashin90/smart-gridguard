@@ -317,6 +317,8 @@ h2 { margin-top: 5px; color: #e3eaee; font-family: 'Space Grotesk', sans-serif; 
   h1 { font-size: 26px; }
   .subtitle { font-size: 11px; }
   .page-actions { width: 100%; justify-content: flex-end; }
+  .export-button span { display: none; }
+  .export-button { width: 34px; padding: 0; }
   .last-updated { margin-right: auto; }
   .summary-grid { gap: 8px; }
   .summary-card { height: 108px; padding: 10px; }
