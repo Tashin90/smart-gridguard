@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity, AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Bell, Check, CheckCircle2,
   ChevronDown, ChevronRight, CircleHelp, Clock3, Gauge, Grid2X2, History, Lightbulb, MapPin,
-  Menu, Network, Radio, RefreshCw, Shield, ShieldAlert, Sparkles, Thermometer, Zap,
+  Download, Menu, Network, Radio, RefreshCw, Shield, ShieldAlert, Sparkles, Thermometer, Zap,
   X, XCircle,
 } from 'lucide-react'
 import {
@@ -20,8 +20,8 @@ type Recommendation = { zone_id: string; priority: string; action: string; ratio
 type HistoryPoint = { timestamp: string; load_pct: number; frequency: number; anomaly: boolean }
 type HistoryData = { points: HistoryPoint[]; anomaly_count: number }
 
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8000'
-const WS = API.replace(/^http/, 'ws') + '/ws/telemetry'
+const API = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:8000' : '')
+const WS = API ? API.replace(/^http/, 'ws') + '/ws/telemetry' : ''
 const seedZones: Zone[] = [
   { id: 'north', name: 'North Hub', substation: 'N-04', load_pct: 68.2, voltage: 231.6, frequency: 50.01, temperature_c: 54.8, power_factor: 0.96, status: 'online' },
   { id: 'east', name: 'East Industrial', substation: 'E-12', load_pct: 83.7, voltage: 226.8, frequency: 49.96, temperature_c: 71.2, power_factor: 0.91, status: 'online' },
@@ -110,6 +110,14 @@ function App() {
   const averageLoad = zones.reduce((sum, item) => sum + item.load_pct, 0) / zones.length
 
   const refreshZoneData = useCallback(async (currentZone: Zone, allowDemo = true) => {
+    if (!API) {
+      const demoPrediction = localPrediction(currentZone)
+      setPrediction(demoPrediction)
+      setRecommendation(localRecommendation(currentZone, demoPrediction))
+      setHistory(buildDemoHistory(currentZone))
+      setDemoMode(true)
+      return
+    }
     try {
       const [predictionResponse, recommendationResponse, historyResponse] = await Promise.all([
         fetch(`${API}/api/prediction/${currentZone.id}`),
@@ -137,6 +145,10 @@ function App() {
 
   useEffect(() => {
     let active = true
+    if (!API) {
+      setDemoMode(true)
+      return () => { active = false }
+    }
     fetch(`${API}/api/telemetry`)
       .then(response => { if (!response.ok) throw new Error(); return response.json() })
       .then(data => { if (active && Array.isArray(data.zones)) setZones(data.zones) })
@@ -217,12 +229,32 @@ function App() {
     const event = `${decision === 'accepted' ? 'Recommendation accepted' : 'Recommendation rejected'} · ${zone.name} · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
     setLog(previous => [event, ...previous].slice(0, 6))
     setToast(decision === 'accepted' ? 'Decision recorded · verify field conditions before action' : 'Recommendation declined · decision recorded')
-    try {
+    if (API) try {
       await fetch(`${API}/api/feedback`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ zone_id: selectedId, recommendation: safeRecommendation.action, decision }),
       })
     } catch { /* local operator log remains available offline */ }
+  }
+
+  function exportTelemetry() {
+    const escapeCell = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`
+    const timestamp = new Date().toISOString()
+    const rows = [
+      ['timestamp_utc', 'zone', 'substation', 'load_pct', 'voltage_v', 'frequency_hz', 'temperature_c', 'power_factor', 'status', 'overload_probability'],
+      ...zones.map(item => [
+        timestamp, item.name, item.substation, item.load_pct, item.voltage, item.frequency,
+        item.temperature_c, item.power_factor, item.status, localPrediction(item).overload_probability,
+      ]),
+    ]
+    const csv = rows.map(row => row.map(escapeCell).join(',')).join('\r\n')
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `gridguard-telemetry-${new Date().toISOString().slice(0, 10)}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+    setToast('Current zone telemetry exported as CSV')
   }
 
   return (
@@ -276,6 +308,7 @@ function App() {
             <div className="page-actions">
               <span className="last-updated"><RefreshCw size={13} /> Updated just now</span>
               <button className="button button-outline" onClick={() => void refreshZoneData(zone)}><RefreshCw size={15} /> Refresh</button>
+              <button className="button button-outline export-button" onClick={exportTelemetry}><Download size={15} /><span>Export CSV</span></button>
               <button className="button button-primary" onClick={() => void injectOverload()} disabled={loading}><Zap size={15} /> {loading ? 'Injecting…' : 'Inject overload'}</button>
             </div>
           </section>
